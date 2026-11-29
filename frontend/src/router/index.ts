@@ -75,7 +75,7 @@ const router = createRouter({
         {
           path: 'profile',
           name: 'profile',
-          component: () => import('@/views/ProjectsView.vue'),
+          component: () => import('@/views/ProfileView.vue'),
           meta: { title: 'Mi perfil' },
         },
         {
