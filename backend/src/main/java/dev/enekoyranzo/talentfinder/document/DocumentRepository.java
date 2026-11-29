@@ -40,6 +40,17 @@ public interface DocumentRepository extends JpaRepository<Document, Long> {
             + "from Document d where d.organizationId = :orgId group by d.folderId")
     List<FolderCount> countByFolder(@Param("orgId") Long organizationId);
 
+    /** Número de documentos de una organización por estado de indexado. */
+    interface StatusCount {
+        IndexStatus getStatus();
+
+        long getTotal();
+    }
+
+    @Query("select d.indexStatus as status, count(d) as total "
+            + "from Document d where d.organizationId = :orgId group by d.indexStatus")
+    List<StatusCount> countByIndexStatus(@Param("orgId") Long organizationId);
+
     // ------------------------------------------------------------------------------------------
     // Estado de indexado. Transiciones atómicas: cada UPDATE solo actúa si el documento está en el
     // estado de origen esperado, y devuelve cuántas filas cambió (1 = lo consiguió, 0 = no).
@@ -81,6 +92,16 @@ public interface DocumentRepository extends JpaRepository<Document, Long> {
             """, nativeQuery = true)
     int markFailed(@Param("id") Long id, @Param("error") String error);
 
+    /** INDEXING -> PENDING tras un fallo transitorio, para que el trabajador lo reintente. */
+    @Transactional
+    @Modifying(clearAutomatically = true, flushAutomatically = true)
+    @Query(value = """
+            update documents
+               set index_status = 'PENDING', index_started_at = null
+             where id = :id and index_status = 'INDEXING'
+            """, nativeQuery = true)
+    int releaseForRetry(@Param("id") Long id);
+
     /** Recupera los INDEXING que empezaron antes de "cutoff" (la aplicación se reinició a medias). */
     @Transactional
     @Modifying(clearAutomatically = true, flushAutomatically = true)
@@ -100,4 +121,24 @@ public interface DocumentRepository extends JpaRepository<Document, Long> {
              where id = :id and organization_id = :orgId and index_status = 'FAILED'
             """, nativeQuery = true)
     int requeueFailed(@Param("id") Long id, @Param("orgId") Long organizationId);
+
+    /** INDEXED o FAILED -> PENDING (reindexar un documento). No toca los que están en curso. */
+    @Transactional
+    @Modifying(clearAutomatically = true, flushAutomatically = true)
+    @Query(value = """
+            update documents
+               set index_status = 'PENDING', index_attempts = 0, index_error = null
+             where id = :id and organization_id = :orgId and index_status in ('INDEXED', 'FAILED')
+            """, nativeQuery = true)
+    int requeueFinished(@Param("id") Long id, @Param("orgId") Long organizationId);
+
+    /** Igual que requeueFinished, para todos los documentos de una organización. */
+    @Transactional
+    @Modifying(clearAutomatically = true, flushAutomatically = true)
+    @Query(value = """
+            update documents
+               set index_status = 'PENDING', index_attempts = 0, index_error = null
+             where organization_id = :orgId and index_status in ('INDEXED', 'FAILED')
+            """, nativeQuery = true)
+    int requeueAllFinished(@Param("orgId") Long organizationId);
 }

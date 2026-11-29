@@ -25,6 +25,9 @@ public class DocumentDeleteService {
      * no un archivo con datos personales que nadie ve. Es el fallo menos grave para el RGPD.
      * Es idempotente: se puede repetir hasta que termine.
      *
+     * El texto y los vectores del documento (document_chunks) se borran en cascada con la fila,
+     * en la misma transacción.
+     *
      * Sin @Transactional a propósito: no se mantiene una conexión de BD abierta durante la llamada al almacén.
      */
     public void delete(Long organizationId, Long documentId) {
@@ -34,8 +37,6 @@ public class DocumentDeleteService {
 
         // Si el almacén falla, lanza StorageException (503) y la fila no se toca.
         storage.delete(doc.getStorageKey());
-
-        // TODO (búsqueda semántica): aquí también hay que borrar los vectores de este documento.
 
         tx.executeWithoutResult(status -> documents.delete(doc));
     }
