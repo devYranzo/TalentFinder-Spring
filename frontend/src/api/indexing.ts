@@ -1,19 +1,22 @@
-import client from '@/api/client'
-import type { IndexingActionResult, IndexingStatus } from '@/types/indexing'
+import api from '@/api/client'
+
+export interface IndexingStatus {
+    pending: number
+    indexing: number
+    indexed: number
+    failed: number
+    embeddingModel: string
+}
 
 export const indexingApi = {
-    async status(): Promise<IndexingStatus> {
-        const { data } = await client.get<IndexingStatus>('/index/status')
+    async getStatus(): Promise<IndexingStatus> {
+        const { data } = await api.get<IndexingStatus>('/indexing/status')
         return data
     },
 
-    async start(): Promise<IndexingActionResult> {
-        const { data } = await client.post<IndexingActionResult>('/index/start')
-        return data
-    },
-
-    async reindex(): Promise<IndexingActionResult> {
-        const { data } = await client.post<IndexingActionResult>('/index/reindex')
-        return data
+    async reindexAll(): Promise<void> {
+        await api.post('/indexing/reindex-all')
     },
 }
+
+export default indexingApi
