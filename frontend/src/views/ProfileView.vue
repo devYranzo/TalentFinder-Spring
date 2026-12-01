@@ -78,8 +78,8 @@ const roleLabel = computed(() => {
       </div>
 
       <!-- Personal information -->
-      <div class="col-12 col-lg-7">
-        <div class="glass rounded-4 p-4 h-100">
+      <div class="col-12 col-lg-6">
+        <div class="h-100 my-2">
           <div class="d-flex align-items-center gap-2 mb-4">
             <i class="bi bi-person-vcard fs-4 text-primary"></i>
             <h5 class="fw-bold mb-0">Información personal</h5>
@@ -117,8 +117,8 @@ const roleLabel = computed(() => {
       </div>
 
       <!-- Account security -->
-      <div class="col-12 col-lg-5">
-        <div class="glass rounded-4 p-4 h-100">
+      <div class="col-12 col-lg-6">
+        <div class="h-100 my-2">
           <div class="d-flex align-items-center gap-3">
             <div
                 class="rounded-3 bg-primary bg-opacity-10 text-primary
