@@ -4,14 +4,10 @@ import { storeToRefs } from 'pinia'
 import { getErrorMessage } from '@/api/errors'
 import { indexingApi } from '@/api/indexing'
 import { useIndexingStore } from '@/stores/indexing'
-import type { IndexingActionResult } from '@/types/indexing'
 
 const POLL_MS = 2500
-// Tras lanzar la indexación, el backend tarda un instante en marcar is_indexing=true.
-// Esperamos hasta ~15 s a verlo antes de dar el sondeo por terminado.
-const MAX_IDLE_POLLS = 6
 
-// Un único sondeo para toda la app, aunque haya varias vistas usando el composable
+// Un único sondeo para toda la aplicación.
 let timer: ReturnType<typeof setTimeout> | undefined
 let polling = false
 let pollSession = -1
@@ -27,99 +23,132 @@ export function useMotorStatus() {
     const store = useIndexingStore()
     const { status, loadingIngest, error } = storeToRefs(store)
 
-    const isReady = computed(() => !status.value.is_indexing && status.value.has_data)
+    // Hay búsquedas disponibles siempre que exista al menos un CV indexado.
+    const isReady = computed(() => status.value.indexed > 0)
 
     async function fetchStatus() {
         const id = store.requestId
+
         try {
-            const data = await indexingApi.status()
-            if (id !== store.requestId) return null // reset() mientras esperábamos
+            const data = await indexingApi.getStatus()
+
+            if (id !== store.requestId) return null
+
             status.value = data
             error.value = ''
+
             return data
         } catch (e) {
-            if (id === store.requestId) error.value = getErrorMessage(e)
+            if (id === store.requestId) {
+                error.value = getErrorMessage(e)
+            }
+
             return null
         }
     }
 
-    function startPolling(waitForStart = false) {
+    function startPolling() {
         const id = store.requestId
+
         if (polling && pollSession === id) return
 
-        clearTimer() // sondeo de una sesión anterior
+        clearTimer()
+
         polling = true
         pollSession = id
 
-        let idlePolls = 0
-        let seenIndexing = !waitForStart
-
         const tick = async () => {
-            if (id !== store.requestId) return clearTimer()
+            if (id !== store.requestId) {
+                clearTimer()
+                return
+            }
 
             const data = await fetchStatus()
-            if (id !== store.requestId) return clearTimer()
+
+            if (id !== store.requestId) {
+                clearTimer()
+                return
+            }
 
             if (!data) {
-                // Error de red o 401: se muestra en `error` y paramos
                 loadingIngest.value = false
-                return clearTimer()
+                clearTimer()
+                return
             }
 
-            if (data.is_indexing) {
-                seenIndexing = true
-            } else if (seenIndexing || ++idlePolls >= MAX_IDLE_POLLS) {
-                loadingIngest.value = false
-                return clearTimer()
+            // Mientras existan documentos pendientes o en proceso,
+            // seguimos actualizando el estado.
+            if (data.pending > 0 || data.indexing > 0) {
+                timer = setTimeout(tick, POLL_MS)
+                return
             }
 
-            timer = setTimeout(tick, POLL_MS)
+            // La indexación ha terminado.
+            loadingIngest.value = false
+            clearTimer()
         }
 
         timer = setTimeout(tick, POLL_MS)
     }
 
-    /** Cargar al entrar en la vista. Si ya hay una indexación en curso, engancha el sondeo. */
+    /**
+     * Carga el estado al entrar en la vista.
+     * Si hay una indexación activa, inicia el sondeo.
+     */
     async function init() {
         const data = await fetchStatus()
-        if (data?.is_indexing) startPolling()
+
+        if (!data) return
+
+        if (data.pending > 0 || data.indexing > 0) {
+            loadingIngest.value = true
+            startPolling()
+        } else {
+            loadingIngest.value = false
+        }
     }
 
-    async function lanzar(action: () => Promise<IndexingActionResult>) {
-        if (loadingIngest.value || status.value.is_indexing) return
+    /**
+     * Ejecuta una acción de indexación y espera a que termine.
+     */
+    async function lanzar(action: () => Promise<void>) {
+        if (loadingIngest.value || status.value.indexing > 0) return
 
         const id = store.requestId
+
         loadingIngest.value = true
         error.value = ''
 
         try {
-            const res = await action()
+            await action()
+
             if (id !== store.requestId) return
 
-            if (res.status === 'error') {
-                error.value = res.message ?? 'No se pudo iniciar la indexación.'
-                loadingIngest.value = false
-                return
-            }
-            // 'started' o 'already_running'
-            startPolling(true)
+            // El backend puede tardar un instante en reflejar
+            // los documentos pendientes o en proceso.
+            startPolling()
         } catch (e) {
             if (id !== store.requestId) return
+
             error.value = getErrorMessage(e)
             loadingIngest.value = false
         }
     }
 
-    const encenderMotor = () => lanzar(indexingApi.start)
-    const reindexar = () => lanzar(indexingApi.reindex)
+    // Mantiene los nombres anteriores para no romper componentes
+    // que todavía utilicen estas funciones.
+    const encenderMotor = () => lanzar(indexingApi.reindexAll)
+    const reindexar = () => lanzar(indexingApi.reindexAll)
 
-    // Al salir de la última vista que lo usa, paramos el sondeo.
-    // Al volver, init() lo reengancha si todavía se está indexando.
     if (getCurrentScope()) {
         consumers++
+
         onScopeDispose(() => {
             consumers = Math.max(0, consumers - 1)
-            if (consumers === 0) clearTimer()
+
+            if (consumers === 0) {
+                clearTimer()
+            }
         })
     }
 

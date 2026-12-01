@@ -1,4 +1,12 @@
+export interface SearchDocument {
+    documentId: number
+    filename: string
+    folderId: number
+    page: number
+    score: number
+    snippet: string
+}
+
 export interface SearchResult {
-    answer: string
-    sources: string[]
+    results: SearchDocument[]
 }

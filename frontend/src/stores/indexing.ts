@@ -5,15 +5,11 @@ import type { IndexingStatus } from '@/types/indexing'
 
 function emptyStatus(): IndexingStatus {
     return {
-        is_indexing: false,
-        processed: 0,
-        total: 0,
-        progress_percent: 0,
-        error: null,
-        has_data: false,
-        vectors_count: 0,
-        documents_count: 0,
-        total_pdfs: 0,
+        pending: 0,
+        indexing: 0,
+        indexed: 0,
+        failed: 0,
+        embeddingModel: '',
     }
 }
 
@@ -23,7 +19,7 @@ export const useIndexingStore = defineStore('indexing', () => {
     const loadingIngest = ref(false)
     const error = ref('')
 
-    // Se incrementa en reset(): invalida peticiones y sondeos en vuelo (p. ej. al cerrar sesión).
+    // Invalida peticiones y sondeos en vuelo.
     const requestId = ref(0)
 
     function reset() {
@@ -33,5 +29,11 @@ export const useIndexingStore = defineStore('indexing', () => {
         error.value = ''
     }
 
-    return { status, loadingIngest, error, requestId, reset }
+    return {
+        status,
+        loadingIngest,
+        error,
+        requestId,
+        reset,
+    }
 })
