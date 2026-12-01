@@ -64,9 +64,10 @@ class IndexingServiceIntegrationTest extends AbstractIntegrationTest {
         assertThat(jdbc.queryForObject("select indexed_at is not null from documents where id = ?",
                 Boolean.class, doc)).isTrue();
 
+        // PostgreSQL no admite el carácter nulo en texto, así que no hace falta comprobarlo aquí.
         List<Map<String, Object>> rows = jdbc.queryForList("""
                 select chunk_index, page_number, length(content) as len, organization_id, embedding_model,
-                       position(chr(0) in content) as nul_pos, vector_dims(embedding) as dims
+                       vector_dims(embedding) as dims
                 from document_chunks where document_id = ? order by chunk_index
                 """, doc);
         assertThat(rows.size()).isGreaterThanOrEqualTo(2);
@@ -230,7 +231,7 @@ class IndexingServiceIntegrationTest extends AbstractIntegrationTest {
 
     // ----------------------------------------------------------------- aislamiento
     @Test
-    void losFragmentosDeCadaDocumentoSoloPerteneceAsuOrganizacion() {
+    void losFragmentosDeCadaDocumentoSoloPertenecenASuOrganizacion() {
         TestApp.Tenant a = app().newTenant();
         TestApp.Tenant b = app().newTenant();
         long docA = uploadWithText(a);
