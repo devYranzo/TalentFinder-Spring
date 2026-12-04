@@ -23,6 +23,7 @@ export function useSearch(isReady: MaybeRefOrGetter<boolean> = true) {
 
     const {
         query,
+        limit,
         results,
         loading,
         error,
@@ -51,6 +52,7 @@ export function useSearch(isReady: MaybeRefOrGetter<boolean> = true) {
         try {
             const response = await searchApi.query(
                 query.value.trim().slice(0, MAX_QUERY_LENGTH),
+                limit.value,
             )
 
             if (id !== store.requestId) return
@@ -75,8 +77,6 @@ export function useSearch(isReady: MaybeRefOrGetter<boolean> = true) {
             .map((result, index) => {
                 return [
                     `${index + 1}. ${result.filename}`,
-                    `Documento: ${result.documentId}`,
-                    `Carpeta: ${result.folderId}`,
                     `Página: ${result.page}`,
                     `Similitud: ${formatScore(result.score)}%`,
                     '',
@@ -102,6 +102,7 @@ export function useSearch(isReady: MaybeRefOrGetter<boolean> = true) {
 
     return {
         query,
+        limit,
         results,
         loading,
         error,

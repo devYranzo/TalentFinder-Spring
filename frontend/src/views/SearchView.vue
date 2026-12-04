@@ -1,15 +1,18 @@
 
 <script setup lang="ts">
+import { onMounted } from 'vue'
+
 import SearchBar from '@/components/SearchBar.vue'
-import { computed, onMounted } from 'vue'
+import ResultCard from '@/components/ResultCard.vue'
+
 import { useSearch } from '@/composables/useSearch'
 import { useMotorStatus } from '@/composables/useMotorStatus'
-import ResultCard from '@/components/ResultCard.vue'
 
 const { isReady, init } = useMotorStatus()
 
 const {
   query,
+  limit,
   results,
   loading,
   copiado,
@@ -19,8 +22,6 @@ const {
   buscar,
   copiarAlPortapapeles,
 } = useSearch(isReady)
-
-const hasResults = computed(() => results.value.length > 0)
 
 onMounted(async () => {
   await init()
@@ -37,6 +38,7 @@ onMounted(async () => {
           :results="results"
           :copiado="copiado"
           :has-searched="hasSearched"
+          :query="query"
           @copiar="copiarAlPortapapeles"
       />
 
@@ -57,6 +59,7 @@ onMounted(async () => {
 
       <SearchBar
           v-model="query"
+          v-model:limit="limit"
           :is-ready="isReady"
           :loading="loading"
           :can-search="canSearch"
