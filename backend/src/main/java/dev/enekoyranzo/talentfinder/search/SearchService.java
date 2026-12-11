@@ -22,13 +22,15 @@ public class SearchService {
 
     private final TextEmbedder embedder;
     private final SearchStore store;
+    private final SearchProperties props;
 
-    public SearchService(TextEmbedder embedder, SearchStore store) {
+    public SearchService(TextEmbedder embedder, SearchStore store, SearchProperties props) {
         this.embedder = embedder;
         this.store = store;
+        this.props = props;
     }
 
-    public List<SearchHit> search(Long organizationId, Long userId, String rawQuery, Integer limit) {
+    public SearchResponse search(Long organizationId, Long userId, String rawQuery, Integer limit) {
         // Misma normalización que los documentos: así consulta y fragmentos se comparan en igualdad de condiciones.
         String query = TextNormalizer.normalize(rawQuery);
         if (query.isEmpty() || query.length() > MAX_QUERY_CHARS) {
@@ -40,13 +42,32 @@ public class SearchService {
         }
 
         float[] vector = embedder.embedQuery(query);
-        List<SearchHit> hits = store.findBest(organizationId, embedder.modelId(), vector, n).stream()
+        List<SearchStore.Row> rows = store.findBest(organizationId, embedder.modelId(), vector, n);
+
+        List<SearchStore.Row> kept = applyThresholds(rows, props.minScore(), props.maxGap());
+        int discarded = rows.size() - kept.size();
+
+        List<SearchHit> hits = kept.stream()
                 .map(r -> new SearchHit(r.documentId(), r.filename(), r.folderId(), r.page(),
                         round(r.score()), snippet(r.content())))
                 .toList();
 
+        // Se registra cuántos resultados se devolvieron de verdad, no cuántos se encontraron.
         store.recordQuery(organizationId, userId, query, hits.size(), embedder.modelId());
-        return hits;
+        return new SearchResponse(hits, discarded);
+    }
+
+    /**
+     * Conserva las filas con score >= minScore y a no más de maxGap del mejor.
+     * Las filas llegan ordenadas de mayor a menor puntuación. Compara con la puntuación sin redondear.
+     */
+    static List<SearchStore.Row> applyThresholds(List<SearchStore.Row> rows, double minScore, double maxGap) {
+        if (rows.isEmpty()) {
+            return rows;
+        }
+        double best = rows.get(0).score();
+        double floor = Math.max(minScore, best - maxGap);
+        return rows.stream().filter(r -> r.score() >= floor).toList();
     }
 
     // --------------------------------------------------------------- helpers

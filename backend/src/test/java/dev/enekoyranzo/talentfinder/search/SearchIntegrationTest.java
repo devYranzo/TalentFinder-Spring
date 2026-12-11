@@ -74,6 +74,7 @@ class SearchIntegrationTest extends AbstractIntegrationTest {
         assertThat(r.field("filename")).startsWith("cv-");
         assertThat(r.field("page")).isEqualTo("1");
         assertThat(r.field("snippet")).contains("Java");
+        assertThat(r.field("discarded")).isEqualTo("0");
     }
 
     @Test
@@ -112,6 +113,7 @@ class SearchIntegrationTest extends AbstractIntegrationTest {
 
         assertThat(r.status()).isEqualTo(200);
         assertThat(documentIds(r)).isEmpty();
+        assertThat(r.field("discarded")).isEqualTo("0");
     }
 
     @Test
@@ -206,7 +208,7 @@ class SearchIntegrationTest extends AbstractIntegrationTest {
                 select details from audit_log
                 where organization_id = ? and action = 'SEARCH' order by id desc limit 1
                 """, String.class, t.organizationId());
-        assertThat(details).isEqualTo("results=1");
+        assertThat(details).isEqualTo("results=1, discarded=0");
         assertThat(jdbc.queryForObject("select count(*) from audit_log where details like '%Garcia%'",
                 Integer.class)).isZero();
     }

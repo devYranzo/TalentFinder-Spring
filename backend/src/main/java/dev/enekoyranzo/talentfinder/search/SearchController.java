@@ -12,8 +12,6 @@ import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 
-import java.util.List;
-
 // ADMIN también pasa: la jerarquía de roles lo incluye.
 @RestController
 @RequestMapping("/search")
@@ -32,13 +30,14 @@ public class SearchController {
     public SearchResponse search(@Valid @RequestBody SearchRequest body,
                                  @AuthenticationPrincipal AuthenticatedUser actor,
                                  HttpServletRequest request) {
-        List<SearchHit> hits = searchService.search(
+        SearchResponse response = searchService.search(
                 actor.organizationId(), actor.userId(), body.query(), body.limit());
 
-        // La auditoría guarda solo el número de resultados: el texto de la consulta puede contener nombres.
+        // La auditoría guarda solo números: el texto de la consulta puede contener nombres.
         audit.record(actor.organizationId(), actor.userId(), "SEARCH", "SUCCESS",
-                RequestUtils.clientIp(request), "results=" + hits.size());
+                RequestUtils.clientIp(request),
+                "results=" + response.results().size() + ", discarded=" + response.discarded());
 
-        return new SearchResponse(hits);
+        return response;
     }
 }
