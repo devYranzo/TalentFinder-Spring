@@ -75,25 +75,8 @@ onMounted(() => {
           </button>
         </div>
       </div>
-      <!-- Number of results selector -->
-        <div class="d-flex align-items-center">
-          <select
-              id="search-limit"
-              :value="limit"
-              @change="emit('update:limit', Number($event.target.value))"
-              class="form-select w-auto glass island mt-0"
-              :disabled="loading"
-              aria-label="Número de perfiles a mostrar"
-          >
-            <option :value="1">1 perfil</option>
-            <option :value="2">2 perfiles</option>
-            <option :value="3" selected>3 perfiles</option>
-            <option :value="4">4 perfiles</option>
-            <option :value="5">5 perfiles</option>
-          </select>
-        </div>
-      </div>
     </div>
+  </div>
 </template>
 
 <style scoped>
