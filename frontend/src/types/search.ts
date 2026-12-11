@@ -1,12 +1,13 @@
-export interface SearchDocument {
+export interface SearchHit {
     documentId: number
     filename: string
-    folderId: number
+    folderId: number | null
     page: number
     score: number
     snippet: string
 }
 
-export interface SearchResult {
-    results: SearchDocument[]
+export interface SearchResponse {
+    results: SearchHit[]
+    discarded: number
 }

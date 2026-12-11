@@ -1,160 +1,131 @@
-
 <script setup lang="ts">
-import type { SearchDocument } from '@/types/search'
-import filesApi from '@/api/files'
+import type { SearchHit } from '@/types/search'
 
 defineProps<{
-  results: SearchDocument[]
-  copiado: boolean
-  hasSearched: boolean
+  results: SearchHit[]
   query: string
+  discarded: number
+  searched: boolean
+  openingId: number | null
 }>()
 
 defineEmits<{
-  copiar: []
+  abrir: [hit: SearchHit]
 }>()
-
-function formatScore(score: number): string {
-  return new Intl.NumberFormat('es-ES', {
-    minimumFractionDigits: 2,
-    maximumFractionDigits: 2,
-  }).format(score * 100)
-}
-
-async function openDocument(documentId: number, filename: string) {
-  try {
-    await filesApi.viewFile(documentId, filename)
-  } catch (error) {
-    console.error('No se pudo abrir el documento:', error)
-  }
-}
 </script>
 
 <template>
-  <div v-if="hasSearched" class="row justify-content-center">
-    <div class="col-lg-8">
-
-      <!-- AI response -->
-      <div class="mb-4">
-        <div class="d-flex align-items-center gap-2 mb-2">
-          <i class="bi bi-stars text-primary fs-5"></i>
-          <span class="fw-semibold">Análisis de búsqueda</span>
-        </div>
-
-        <p class="text-body-secondary mb-0">
-          Estos son los perfiles encontrados más similares a tu búsqueda de
-          <strong class="text-body">{{ query }}</strong>
-          que mejor coinciden con lo que buscas.
-        </p>
-      </div>
-
-      <!-- Results -->
-      <div v-if="results.length" class="d-flex flex-column gap-3">
-        <article
-            v-for="(result, index) in results"
-            :key="result.documentId"
-            class="glass rounded-4 p-3 p-md-4"
-        >
-          <!-- Document header -->
-          <div
-              class="d-flex flex-column flex-md-row
-                   justify-content-between align-items-start gap-3 mb-3"
-          >
-            <div class="d-flex align-items-start gap-3 flex-grow-1 min-w-0">
-              <div
-                  class="rounded-3 bg-danger bg-opacity-10 text-danger
-                     d-flex align-items-center justify-content-center flex-shrink-0"
-                  style="width: 46px; height: 46px"
-              >
-                <i class="bi bi-file-earmark-pdf fs-4"></i>
-              </div>
-
-              <div class="flex-grow-1 min-w-0">
-                <h5 class="fw-bold mb-1 text-break">
-                  {{ result.filename }}
-                </h5>
-              </div>
-            </div>
-
-            <!-- Similarity -->
-            <div
-                class="rounded-3 bg-success bg-opacity-10
-                   text-success px-3 py-2 flex-shrink-0"
-            >
-              <div class="d-flex align-items-center gap-2">
-                <i class="bi bi-bullseye fs-5"></i>
-
-                <div>
-                  <div class="fw-bold fs-5 lh-1">
-                    {{ formatScore(result.score) }}%
-                  </div>
-
-                  <div class="small">
-                    Similitud
-                  </div>
-                </div>
-              </div>
-            </div>
-          </div>
-
-          <button
-              type="button"
-              class="btn btn-primary btn-sm fw-semibold"
-              @click="openDocument(result.documentId, result.filename)"
-          >
-            <i class="bi bi-box-arrow-up-right me-2"></i>
-            Abrir documento
-          </button>
-
-          <hr class="opacity-25">
-
-          <!-- Matching snippet -->
-          <div>
-            <div class="d-flex align-items-center gap-2 mb-2">
-              <i class="bi bi-quote fs-5 text-primary"></i>
-
-              <h6 class="fw-bold mb-0">
-                Fragmento coincidente
-              </h6>
-            </div>
-
-            <div class="rounded-3 border p-3">
-              <p class="mb-0 text-body-secondary text-break">
-                {{ result.snippet }}
-              </p>
-            </div>
-          </div>
-        </article>
-      </div>
-
-      <!-- Empty results -->
-      <div v-else class="text-center py-5">
-        <div
-            class="rounded-circle bg-body-secondary
-               d-inline-flex align-items-center justify-content-center mb-3"
-            style="width: 72px; height: 72px"
-        >
-          <i class="bi bi-search fs-2 text-body-secondary"></i>
-        </div>
-
-        <h5 class="fw-bold">
-          No se encontraron coincidencias
-        </h5>
-
-        <p class="text-body-secondary mb-0">
-          No hemos encontrado CVs que coincidan con tu búsqueda.
-          Prueba a utilizar otros términos o describir el perfil de otra manera.
-        </p>
-      </div>
+  <!-- Sin búsqueda todavía -->
+  <div v-if="!searched" class="row justify-content-center">
+    <div class="col-lg-10">
+      <h1 class="text-center">¿Qué perfiles buscas hoy?</h1>
     </div>
   </div>
 
-  <!-- Initial state -->
+  <!-- Con resultados -->
+  <div v-else-if="results.length > 0" class="row justify-content-center">
+    <div class="col-lg-10">
+      <div class="mb-3 px-1">
+        <h2 class="h5 fw-bold mb-1">
+          <i class="bi bi-stars text-primary me-2" aria-hidden="true"></i>
+          Resultados de búsqueda
+        </h2>
+        <p class="text-secondary small mb-1">
+          {{ results.length }} {{ results.length === 1 ? 'perfil' : 'perfiles' }},
+          ordenados de más a menos parecido a
+          <strong class="text-white">{{ query }}</strong>.
+        </p>
+        <p class="text-secondary small mb-0">
+          <i class="bi bi-info-circle me-1" aria-hidden="true"></i>
+          El orden indica parecido con tu búsqueda, no la idoneidad del candidato.
+          La decisión es siempre tuya.
+        </p>
+      </div>
+
+      <ol class="list-unstyled mb-3">
+        <li v-for="(hit, index) in results" :key="hit.documentId" class="mb-3">
+          <div class="card glass overflow-hidden">
+            <div class="card-body p-4">
+              <div class="d-flex align-items-start gap-3">
+                <div
+                    class="rounded-3 bg-danger-subtle text-danger d-flex align-items-center justify-content-center flex-shrink-0"
+                    style="width: 48px; height: 48px"
+                    aria-hidden="true"
+                >
+                  <i class="bi bi-file-earmark-pdf-fill fs-4"></i>
+                </div>
+
+                <div class="flex-grow-1 min-w-0">
+                  <h3 class="h6 fw-bold mb-1 text-break">{{ hit.filename }}</h3>
+                  <button
+                      type="button"
+                      class="btn btn-primary btn-sm mt-1"
+                      :disabled="openingId !== null"
+                      @click="$emit('abrir', hit)"
+                  >
+                    <span
+                        v-if="openingId === hit.documentId"
+                        class="spinner-border spinner-border-sm me-1"
+                        aria-hidden="true"
+                    ></span>
+                    <i v-else class="bi bi-box-arrow-up-right me-1" aria-hidden="true"></i>
+                    Abrir documento
+                  </button>
+                </div>
+
+                <span
+                    class="badge rounded-pill bg-secondary-subtle text-secondary-emphasis flex-shrink-0"
+                    :aria-label="'Posición ' + (index + 1)"
+                >
+                  #{{ index + 1 }}
+                </span>
+              </div>
+
+              <hr class="my-3 opacity-25"/>
+
+              <p class="small fw-semibold mb-2">
+                <i class="bi bi-quote text-primary me-1" aria-hidden="true"></i>
+                Fragmento coincidente
+                <span class="text-secondary fw-normal">· página {{ hit.page }}</span>
+              </p>
+              <blockquote class="border rounded-3 p-3 mb-0 small text-secondary">
+                {{ hit.snippet }}
+              </blockquote>
+            </div>
+          </div>
+        </li>
+      </ol>
+
+      <p v-if="discarded > 0" class="text-secondary small text-center mb-4">
+        Se {{ discarded === 1 ? 'ha ocultado 1 perfil' : 'han ocultado ' + discarded + ' perfiles' }}
+        por parecerse poco a tu búsqueda.
+      </p>
+    </div>
+  </div>
+
+  <!-- Sin resultados -->
   <div v-else class="row justify-content-center">
     <div class="col-lg-10">
-      <h1 class="text-center">
-        ¿Qué perfiles buscas hoy?
-      </h1>
+      <div class="card glass mb-4">
+        <div class="card-body text-center p-5">
+          <template v-if="discarded > 0">
+            <i class="bi bi-search display-5 text-secondary" aria-hidden="true"></i>
+            <h2 class="h5 fw-bold mt-3">Ningún perfil se parece lo suficiente</h2>
+            <p class="text-secondary mb-0">
+              Hay CVs indexados, pero ninguno se parece lo bastante a
+              <strong class="text-white">{{ query }}</strong>.
+              Prueba con otras palabras o con una descripción más concreta.
+            </p>
+          </template>
+          <template v-else>
+            <i class="bi bi-database-exclamation display-5 text-secondary" aria-hidden="true"></i>
+            <h2 class="h5 fw-bold mt-3">No hay CVs indexados todavía</h2>
+            <p class="text-secondary mb-0">
+              Sube CVs en el Gestor de CVs. Los recién subidos tardan unos segundos en estar disponibles.
+            </p>
+          </template>
+        </div>
+      </div>
     </div>
   </div>
 </template>

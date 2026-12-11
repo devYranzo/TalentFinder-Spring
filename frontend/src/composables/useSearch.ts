@@ -1,116 +1,79 @@
-
-import { computed, toValue, type MaybeRefOrGetter } from 'vue'
+import { computed, ref, toValue, type MaybeRefOrGetter } from 'vue'
 import { storeToRefs } from 'pinia'
 
 import { getErrorMessage } from '@/api/errors'
+import filemanagerService from '@/api/files'
 import { searchApi } from '@/api/search'
 import { useSearchStore } from '@/stores/search'
+import type { SearchHit } from '@/types/search'
 
 const MIN_QUERY_LENGTH = 3
 const MAX_QUERY_LENGTH = 500
 
-let copiadoTimer: ReturnType<typeof setTimeout> | undefined
-
-function formatScore(score: number): string {
-    return new Intl.NumberFormat('es-ES', {
-        minimumFractionDigits: 2,
-        maximumFractionDigits: 2,
-    }).format(score * 100)
-}
-
+/** isReady: opcional (ref, getter o booleano). */
 export function useSearch(isReady: MaybeRefOrGetter<boolean> = true) {
     const store = useSearchStore()
+    const { query, lastQuery, results, discarded, searched, loading, error } = storeToRefs(store)
 
-    const {
-        query,
-        limit,
-        results,
-        loading,
-        error,
-        copiado,
-        hasSearched,
-    } = storeToRefs(store)
+    // Id del documento que se está abriendo, para deshabilitar su botón mientras carga
+    const openingId = ref<number | null>(null)
 
     const canSearch = computed(
-        () =>
-            toValue(isReady) &&
-            !loading.value &&
-            query.value.trim().length >= MIN_QUERY_LENGTH,
+        () => toValue(isReady) && !loading.value && query.value.trim().length >= MIN_QUERY_LENGTH,
     )
 
     async function buscar() {
         if (!canSearch.value) return
 
         const id = ++store.requestId
+        const text = query.value.trim().slice(0, MAX_QUERY_LENGTH)
 
         loading.value = true
-        results.value = []
         error.value = ''
-        copiado.value = false
-        hasSearched.value = false
 
         try {
-            const response = await searchApi.query(
-                query.value.trim().slice(0, MAX_QUERY_LENGTH),
-                limit.value,
-            )
-
-            if (id !== store.requestId) return
-
-            results.value = response.results ?? []
-            hasSearched.value = true
+            const res = await searchApi.search(text)
+            if (id !== store.requestId) return // reset() (p. ej. logout) mientras esperábamos
+            results.value = res.results
+            discarded.value = res.discarded
+            lastQuery.value = text
+            searched.value = true
         } catch (e) {
             if (id !== store.requestId) return
-
+            results.value = []
+            discarded.value = 0
+            searched.value = false
             error.value = getErrorMessage(e)
         } finally {
-            if (id === store.requestId) {
-                loading.value = false
-            }
+            if (id === store.requestId) loading.value = false
         }
     }
 
-    async function copiarAlPortapapeles() {
-        if (!results.value.length) return
+    async function abrir(hit: SearchHit) {
+        if (openingId.value !== null) return
 
-        const texto = results.value
-            .map((result, index) => {
-                return [
-                    `${index + 1}. ${result.filename}`,
-                    `Página: ${result.page}`,
-                    `Similitud: ${formatScore(result.score)}%`,
-                    '',
-                    result.snippet,
-                ].join('\n')
-            })
-            .join('\n\n--------------------------------\n\n')
-
+        openingId.value = hit.documentId
         try {
-            await navigator.clipboard.writeText(texto)
-
-            copiado.value = true
-
-            clearTimeout(copiadoTimer)
-
-            copiadoTimer = setTimeout(() => {
-                copiado.value = false
-            }, 2000)
+            await filemanagerService.viewFile(hit.documentId, hit.filename)
         } catch (e) {
-            console.error('Error al copiar:', e)
+            error.value = getErrorMessage(e, 'No se pudo abrir el documento.')
+        } finally {
+            openingId.value = null
         }
     }
 
     return {
         query,
-        limit,
+        lastQuery,
         results,
+        discarded,
+        searched,
         loading,
         error,
-        copiado,
-        hasSearched,
+        openingId,
         canSearch,
         buscar,
-        copiarAlPortapapeles,
+        abrir,
         reset: store.reset,
     }
 }

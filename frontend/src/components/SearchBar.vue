@@ -87,7 +87,7 @@ onMounted(() => {
           >
             <option :value="1">1 perfil</option>
             <option :value="2">2 perfiles</option>
-            <option :value="3">3 perfiles</option>
+            <option :value="3" selected>3 perfiles</option>
             <option :value="4">4 perfiles</option>
             <option :value="5">5 perfiles</option>
           </select>

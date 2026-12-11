@@ -1,15 +1,9 @@
 import client from '@/api/client'
-import type { SearchResult } from '@/types/search'
+import type { SearchResponse } from '@/types/search'
 
 export const searchApi = {
-    async query(query: string, limit: number = 3): Promise<SearchResult> {
-        const { data } = await client.post<SearchResult>('/search', {
-            query,
-            limit,
-        })
-
+    async search(query: string, limit?: number): Promise<SearchResponse> {
+        const { data } = await client.post<SearchResponse>('/search', { query, limit })
         return data
     },
 }
-
-export default searchApi
